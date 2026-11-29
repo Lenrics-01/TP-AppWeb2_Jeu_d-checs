@@ -123,6 +123,17 @@ navigateur ───────────────────────
 | 11 | En spectateur, je suis une partie en direct sans pouvoir jouer. |
 | 12 | Je vois combien de spectateurs regardent ma partie. |
 
+## Vérification des récits 1 à 6
+
+| Récit | Vérification automatisée | Résultat attendu |
+|---|---|---|
+| 1 — Connexion | `server/test/games.test.js` | Compte créé avec Elo 1000, reconnexion stable, routes protégées refusées, jeton révoqué à la déconnexion |
+| 2 — Partie privée | `server/test/games.test.js` | Code à six caractères, partie en attente, création réservée aux joueurs connectés |
+| 3 — Rejoindre | `server/test/games.test.js` | Partie active, couleurs attribuées; codes inconnus, parties déjà utilisées et soi-même refusés |
+| 4 — Coup | `server/test/games.test.js` | Coup enregistré, illégal/hors tour/pas encore actif/partie terminée/joueur non participant refusés |
+| 5 — Abandon | `server/test/games.test.js` | Partie terminée, adversaire gagnant, Elo 990/1010, second abandon refusé |
+| 6 — Fin de partie | `server/test/games.test.js` | Mat/pat/nulle, Elo, historique et classement vérifiés |
+
 ## L'API
 
 Les routes d'écriture et `/api/me` exigent `Authorization: Bearer <jeton>`.
