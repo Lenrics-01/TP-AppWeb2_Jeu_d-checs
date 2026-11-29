@@ -58,7 +58,7 @@ realtime = createRealtime(server, {
 for (const signal of ['SIGTERM', 'SIGINT']) {
   // Docker et Ctrl+C utilisent ces signaux pour demander un arrêt propre.
   process.on(signal, () => {
-    realtime.io.close(() => {
+    realtime.close().then(() => {
       repo.close();
       process.exit(0);
     });
