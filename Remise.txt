@@ -8,6 +8,6 @@ Membres de l'équipe :
 - Chirane Massyle
 - Nleukeu Ngueda Sem Chrysler
 
-Tag Git du commit remis : v2 (à créer après validation finale)
+Tag Git du commit remis : v2
 
 Images Docker : à compléter après l'exécution de la CI sur le commit final.
