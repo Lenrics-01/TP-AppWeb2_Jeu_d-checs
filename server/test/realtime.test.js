@@ -3,6 +3,9 @@
 // Chaque connexion porte le cookie de session qu'aurait le navigateur du joueur.
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { startTestServer, waitFor, expectNothing } from './helpers.js';
 
 let api;
@@ -212,6 +215,38 @@ describe('Présence et délai de déconnexion', () => {
       assert.equal((await offline).white.online, false);
     } finally {
       await local.close();
+    }
+  });
+
+  it('reprend un délai enregistré après le redémarrage du serveur', async () => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'echecs-restart-'));
+    const dbFile = path.join(folder, 'echecs.sqlite');
+    const first = await startTestServer({ dbFile, graceMs: 500 });
+    let second;
+    try {
+      const game = await first.startGame();
+      const black = await first.connect(game.black.token);
+      const white = await first.connect(game.white.token);
+      await first.join(black, game.code);
+      await first.join(white, game.code);
+
+      const offline = waitFor(black, 'presence', (state) => !state.white.online);
+      white.disconnect();
+      await offline;
+      assert.ok(first.repo.games.find(game.code).white_disconnect_deadline);
+
+      await first.close();
+      second = await startTestServer({ dbFile, graceMs: 500 });
+      const returningBlack = await second.connect(game.black.token);
+      const finished = waitFor(returningBlack, 'game:state', (state) => state.status === 'finished');
+      await second.join(returningBlack, game.code);
+
+      const state = await finished;
+      assert.equal(state.result, 'black');
+      assert.equal(state.reason, 'disconnect');
+    } finally {
+      if (second) await second.close();
+      fs.rmSync(folder, { recursive: true, force: true });
     }
   });
 });

@@ -107,9 +107,15 @@ export function createRealtime(httpServer, { repo, sessionSecret, graceMs = 60_0
     clearGrace(code, color);
     const deadline = Date.now() + graceMs;
     repo.games.setDeadline(code, color, deadline);
-    const timer = setTimeout(() => expire(code, color), graceMs);
-    timers.set(`${code}:${color}`, timer);
+    scheduleExpiry(code, color, graceMs);
     broadcastPresence(code);
+  }
+
+  function scheduleExpiry(code, color, delayMs) {
+    const key = `${code}:${color}`;
+    clearTimeout(timers.get(key));
+    const timer = setTimeout(() => expire(code, color), delayMs);
+    timers.set(key, timer);
   }
 
   function clearGrace(code, color) {
@@ -141,6 +147,22 @@ export function createRealtime(httpServer, { repo, sessionSecret, graceMs = 60_0
     }
     clearGameGrace(code);
     notify(code);
+  }
+
+  // Les échéances survivent au redémarrage grâce à la base SQLite. On recrée
+  // les minuteurs avec le temps restant, ou on termine immédiatement une
+  // partie dont l'échéance est déjà passée.
+  for (const deadline of repo.games.listDeadlines()) {
+    for (const color of ['white', 'black']) {
+      const endAt = deadline[`${color}_disconnect_deadline`];
+      if (endAt == null) continue;
+      const remainingMs = endAt - Date.now();
+      if (remainingMs <= 0) {
+        setTimeout(() => expire(deadline.code, color), 0);
+      } else {
+        scheduleExpiry(deadline.code, color, remainingMs);
+      }
+    }
   }
 
   return {
