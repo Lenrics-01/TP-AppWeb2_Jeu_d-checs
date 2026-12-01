@@ -135,16 +135,27 @@ export function createApp({ repo, github, devLogin = false, random = Math.random
     if (!game) return;
     if (!requireActive(game, res)) return;
 
+    // Le client envoie les cases en notation algébrique, par exemple e2 vers e4.
+    // ply (facultatif) : le nombre de coups de la position que le joueur voyait.
+    const { from, to, promotion, ply } = req.body ?? {};
+    if (
+      !isSquare(from) ||
+      !isSquare(to) ||
+      (promotion != null && !/^[qrbn]$/.test(promotion)) ||
+      (ply != null && !Number.isInteger(ply))
+    ) {
+      return res.status(400).json({ error: 'Coup mal formé.' });
+    }
+
     const moves = repo.games.listMoves(game.code);
+    // Concurrence, état attendu : le coup a été choisi sur une position qui a changé
+    // depuis (par exemple un deuxième onglet resté en retard). Valide, mais périmé : 409.
+    if (ply != null && ply !== moves.length) {
+      return res.status(409).json({ error: 'La position a changé : un autre coup a été joué.' });
+    }
     const chess = replay(moves.map((m) => m.san));
     if (turnColor(chess) !== colorOf(game, req.player.id)) {
       return res.status(409).json({ error: "Ce n'est pas votre tour." });
-    }
-
-    // Le client envoie les cases en notation algébrique, par exemple e2 vers e4.
-    const { from, to, promotion } = req.body ?? {};
-    if (!isSquare(from) || !isSquare(to) || (promotion != null && !/^[qrbn]$/.test(promotion))) {
-      return res.status(400).json({ error: 'Coup mal formé.' });
     }
     const move = tryMove(chess, { from, to, promotion: promotion ?? undefined });
     if (!move) {
@@ -155,7 +166,7 @@ export function createApp({ repo, github, devLogin = false, random = Math.random
     // Le coup et, s'il termine la partie, le résultat et les nouveaux Elo :
     // tout est écrit ensemble ou rien ne l'est.
     repo.transaction(() => {
-      repo.games.addMove({
+      const written = repo.games.addMove({
         code: game.code,
         ply: moves.length + 1,
         san: move.san,
@@ -163,6 +174,14 @@ export function createApp({ repo, github, devLogin = false, random = Math.random
         to: move.to,
         fen: chess.fen(),
       });
+      // Concurrence, écriture conditionnelle : la base a refusé (un coup déjà joué à ce
+      // rang, ou la partie finie entre la lecture et l'écriture). L'erreur annule la
+      // transaction ; le middleware d'erreur répond 409.
+      if (!written) {
+        throw Object.assign(new Error('La position a changé : un autre coup a été joué.'), {
+          status: 409,
+        });
+      }
       if (end) service.finish(game.code, end);
     });
     // Récit 7 : l'adversaire et les spectateurs reçoivent le coup sans recharger.
