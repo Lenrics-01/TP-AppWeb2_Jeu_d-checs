@@ -334,3 +334,32 @@ describe('Récit 11 : un spectateur suit la partie en direct, sans pouvoir jouer
     );
   });
 });
+
+describe('Récit 12 : je vois combien de spectateurs regardent ma partie', () => {
+  it('compte un spectateur connecté à son compte, mais qui ne joue pas dans cette partie', async () => {
+    const game = await api.startGame();
+    const white = await api.connect(game.white.token);
+    await api.join(white, game.code);
+
+    const carol = await api.login('carol');
+    const counted = waitFor(white, 'presence', (p) => p.spectators === 1);
+    const spectator = await api.connect(carol.token);
+    await api.join(spectator, game.code);
+    await counted;
+
+    // Et il est décompté quand il part.
+    const gone = waitFor(white, 'presence', (p) => p.spectators === 0);
+    spectator.close();
+    await gone;
+  });
+
+  it('compte aussi un spectateur sans compte', async () => {
+    const game = await api.startGame();
+    const white = await api.connect(game.white.token);
+    await api.join(white, game.code);
+
+    const counted = waitFor(white, 'presence', (p) => p.spectators === 1);
+    await api.join(await api.connect(null), game.code);
+    await counted;
+  });
+});
