@@ -43,8 +43,11 @@ export function createGamesRepository(db) {
     `SELECT ply, san, from_square AS "from", to_square AS "to"
      FROM moves WHERE game_code = ? ORDER BY ply`,
   );
+  // ON CONFLICT DO NOTHING : un deuxième coup au même rang (clé game_code + ply)
+  // n'est pas une erreur SQL, il n'est simplement pas écrit (changes === 0).
   const insertMove = db.prepare(
-    'INSERT INTO moves (game_code, ply, san, from_square, to_square) VALUES (?, ?, ?, ?, ?)',
+    `INSERT INTO moves (game_code, ply, san, from_square, to_square) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (game_code, ply) DO NOTHING`,
   );
   const updateFen = db.prepare(`UPDATE games SET fen = ? WHERE code = ? AND status = 'active'`);
 
@@ -111,7 +114,10 @@ export function createGamesRepository(db) {
      */
     addMove({ code, ply, san, from, to, fen }) {
       // Le SAN sert à rejouer la partie; les cases servent à afficher le dernier coup.
-      insertMove.run(code, ply, san, from, to);
+      // Écriture conditionnelle (« vérifier au moment d'écrire ») : renvoie false si un
+      // coup existe déjà à ce rang, ou si la partie n'est plus active. À appeler dans
+      // une transaction : si false, la route annule tout (le coup inséré compris).
+      if (insertMove.run(code, ply, san, from, to).changes === 0) return false;
       return updateFen.run(fen, code).changes === 1;
     },
 
