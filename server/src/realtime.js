@@ -20,6 +20,17 @@ function roomOf(code) {
 }
 
 /**
+ * Comment compter cette connexion dans la présence : l'id du joueur s'il joue
+ * dans cette partie (ou s'il l'a créée et attend), sinon null = spectateur.
+ * Un spectateur connecté à son compte reste donc un spectateur (récit 12).
+ */
+function presenceIdOf(game, playerId) {
+  if (playerId == null) return null;
+  const plays = colorOf(game, playerId) != null || game.creator_id === playerId;
+  return plays ? playerId : null;
+}
+
+/**
  * httpServer : le serveur renvoyé par app.listen(...).
  * Renvoie { io, notify } : notify(code) envoie l'état de la partie à tout son salon.
  */
@@ -62,8 +73,9 @@ export function createRealtime(httpServer, { repo, sessionSecret, graceMs = 60_0
       }
 
       socket.join(roomOf(game.code));
-      const { cameBack } = presence.join(game.code, socket.id, playerId);
-      if (cameBack && playerId != null) clearGrace(game.code, colorOf(game, playerId));
+      const presenceId = presenceIdOf(game, playerId);
+      const { cameBack } = presence.join(game.code, socket.id, presenceId);
+      if (cameBack && presenceId != null) clearGrace(game.code, colorOf(game, presenceId));
       socket.emit('game:state', service.view(game.code, playerId));
       broadcastPresence(game.code);
       reply({ ok: true });
@@ -74,8 +86,12 @@ export function createRealtime(httpServer, { repo, sessionSecret, graceMs = 60_0
       for (const room of socket.rooms) {
         if (!room.startsWith('game:')) continue;
         const code = room.slice('game:'.length);
-        const { wentOffline } = presence.leave(code, socket.id, socket.data.player?.id ?? null);
-        if (wentOffline) startGrace(code, socket.data.player.id);
+        const game = repo.games.find(code);
+        if (!game) continue;
+        // Même règle qu'à l'arrivée, sinon un spectateur ne serait jamais décompté.
+        const presenceId = presenceIdOf(game, socket.data.player?.id ?? null);
+        const { wentOffline } = presence.leave(code, socket.id, presenceId);
+        if (wentOffline) startGrace(code, presenceId);
         broadcastPresence(code);
       }
     });
