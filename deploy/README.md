@@ -18,16 +18,16 @@ Azure for Students limite parfois les régions disponibles. Dans le portail Azur
 
 Créez un groupe de ressources, puis une machine virtuelle avec ces paramètres :
 
-| Champ | Valeur |
-|---|---|
-| Groupe de ressources | Créez-en un, par exemple `echecs` |
-| Nom de la VM | `echecs` |
-| Image | Ubuntu Server 24.04 LTS, x64 |
-| Taille | Une taille B avec au moins 2 Go de mémoire |
-| Options de disponibilité | Aucune redondance d'infrastructure requise |
-| Authentification | Clé SSH publique |
+| Champ                      | Valeur                                                         |
+| -------------------------- | -------------------------------------------------------------- |
+| Groupe de ressources       | Créez-en un, par exemple `echecs`                           |
+| Nom de la VM               | `echecs`                                                     |
+| Image                      | Ubuntu Server 24.04 LTS, x64                                   |
+| Taille                     | Une taille B avec au moins 2 Go de mémoire                    |
+| Options de disponibilité  | Aucune redondance d'infrastructure requise                     |
+| Authentification           | Clé SSH publique                                              |
 | Utilisateur administrateur | `azureuser` (ou le nom choisi dans les commandes ci-dessous) |
-| Ports entrants | SSH (22), HTTP (80), HTTPS (443) |
+| Ports entrants             | SSH (22), HTTP (80), HTTPS (443)                               |
 
 Téléchargez la clé privée et gardez-la dans votre dossier `.ssh` (Windows : `C:\Users\<VOUS>\.ssh\echecs_key.pem`; macOS/Linux : `~/.ssh/echecs_key.pem`). Sur macOS/Linux, protégez-la avec `chmod 600 ~/.ssh/echecs_key.pem`.
 
