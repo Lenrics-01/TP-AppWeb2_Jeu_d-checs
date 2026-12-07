@@ -24,14 +24,28 @@ services:
     image: ghcr.io/${GHCR_OWNER}/${IMAGE_NAME:-tp1-appweb2-jeu-d-checs}-client:${TAG}
     restart: unless-stopped
     environment:
+      TRUST_PROXY: "true"
       API_URL: http://server:4000
       SESSION_SECRET: ${SESSION_SECRET}
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
-    ports:
-      - "${PORT:-3000}:3000"
     depends_on:
       - server
 
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      - client
+
 volumes:
   echecs-data:
+  caddy-data:

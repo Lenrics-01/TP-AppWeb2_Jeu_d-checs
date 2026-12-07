@@ -14,6 +14,7 @@ const port = Number(process.env.PORT ?? 3000);
 
 const app = express();
 app.disable('x-powered-by');
+if (process.env.TRUST_PROXY === 'true') app.set('trust proxy', 1);
 
 // Les fichiers de /assets ont un hash dans leur nom : on peut les garder en cache un an.
 app.use(
