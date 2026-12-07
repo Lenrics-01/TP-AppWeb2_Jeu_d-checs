@@ -43,7 +43,6 @@ export function createGithubClient({ clientId, clientSecret, fetchFn = fetch }) 
       const user = await userResponse.json();
 
       // L'id numérique ne change jamais, contrairement au login : c'est lui qui identifie.
-      // L'identifiant numérique est stable; le login peut changer.
       return { githubId: String(user.id), name: user.login };
     },
   };

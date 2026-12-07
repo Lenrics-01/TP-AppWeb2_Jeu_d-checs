@@ -148,7 +148,7 @@ Les routes d'écriture et `/api/me` exigent `Authorization: Bearer <jeton>`.
 | POST | `/api/games` | crée une partie → `{ code }` | 401 |
 | POST | `/api/games/join` | `{ code }` rejoint, couleurs tirées au sort | 404 code inconnu, 409 déjà utilisé, 400 contre soi-même |
 | GET | `/api/games/:code` | état de la partie ; lisible sans compte une fois commencée (`yourColor: null`) | 404 partie en attente pour qui n'est pas le créateur |
-| POST | `/api/games/:code/moves` | `{ from, to, promotion? }` | 401, 403 pas joueur, 400 illégal, 409 hors tour, 409 partie terminée |
+| POST | `/api/games/:code/moves` | `{ from, to, promotion?, ply? }` (`ply` = nombre de coups de la position vue par le joueur) | 401, 403 pas joueur, 400 illégal, 409 hors tour, 409 partie terminée, 409 position périmée (`ply` différent) |
 | POST | `/api/games/:code/resign` | abandon : défaite pour soi | 401, 403 pas joueur, 409 partie terminée |
 
 ## Tests
