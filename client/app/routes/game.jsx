@@ -1,21 +1,21 @@
-// La partie. Premier affichage rendu côté serveur (l'échiquier est dans le HTML),
-// puis mises à jour côté client : Socket.IO (useGameSocket) et coups envoyés par fetcher.
+// La page d'une partie (/games/:code).
+//
+// Parcours d'un coup, du clic à l'écran de l'adversaire :
+//   1. clic sur l'échiquier → playMove() → useFetcher envoie le formulaire à action() ;
+//   2. action() (côté serveur du client) → POST /api/games/:code/moves avec le jeton ;
+//   3. l'API vérifie, enregistre, puis appelle notify(code) (server/src/realtime.js) ;
+//   4. Socket.IO envoie « game:state » à tout le salon → useGameSocket met la page à jour.
+//
 // Récit 11 : un spectateur, même sans compte, suit la partie sans pouvoir jouer.
-// useState conserve l'état temporaire de confirmation de l'abandon.
 import { useState } from 'react';
-// Link navigue sans rechargement; data et redirect contrôlent les loaders;
-// useFetcher envoie des actions sans changer l'adresse de la page.
 import { Link, data, redirect, useFetcher } from 'react-router';
-// api appelle l'API sans jeton (spectateur sans compte) ; apiOrLogin avec jeton,
-// et renvoie vers la connexion si le jeton n'est plus valide.
+// api : appel sans jeton (spectateur sans compte). apiOrLogin : avec jeton, et
+// renvoie vers /login si le jeton n'est plus valide.
 import { api, apiOrLogin } from '../api.js';
-// getToken : le jeton s'il existe, sinon null (spectateur sans compte).
 import { getToken } from '../session.js';
-// L'échiquier gère les clics et remonte le coup choisi au parent.
 import ChessBoard from '../components/ChessBoard.jsx';
-// Le hook reçoit la partie en direct par Socket.IO (coups de l'adversaire).
+// Reçoit la partie et la présence en direct par Socket.IO.
 import { useGameSocket } from '../useGameSocket.js';
-// Pastille en ligne / hors ligne, compte à rebours et nombre de spectateurs.
 import { Countdown, OnlineDot, SpectatorCount } from '../components/Presence.jsx';
 
 export function meta({ params }) {
@@ -62,6 +62,9 @@ export async function action({ request, params }) {
         from: form.get('from'),
         to: form.get('to'),
         promotion: form.get('promotion') || undefined,
+        // Le nombre de coups de la position que le joueur voyait. Si un autre coup
+        // a été joué entre-temps (deuxième onglet en retard), l'API répond 409.
+        ply: Number(form.get('ply')),
       },
     });
   } else if (intent === 'resign') {
@@ -120,7 +123,10 @@ export default function Game({ loaderData }) {
   // Appelée par l'échiquier (prop onMove). C'est l'API qui décide si le coup est légal.
   function playMove(from, to, promotion) {
     // La promotion est vide pour un coup ordinaire et q/r/b/n pour un pion promu.
-    mover.submit({ intent: 'move', from, to, promotion: promotion ?? '' }, { method: 'post' });
+    mover.submit(
+      { intent: 'move', from, to, promotion: promotion ?? '', ply: game.moves.length },
+      { method: 'post' },
+    );
   }
 
   // Récit 5 : abandonner, après confirmation.
