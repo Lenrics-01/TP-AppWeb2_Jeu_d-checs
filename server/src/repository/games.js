@@ -2,7 +2,6 @@
 import crypto from 'node:crypto';
 
 // Sans 0/O ni 1/I/L, pour qu'un code dicté ou recopié ne soit pas ambigu.
-// Les caractères visuellement ambigus sont volontairement absents.
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const CODE_LENGTH = 6;
 
@@ -15,8 +14,8 @@ function randomCode() {
   return code;
 }
 
-// Une partie avec le nom et l'Elo actuel de ses deux joueurs.
-// Cette jointure enrichit une partie avec les noms et Elo visibles par le client.
+// Une partie avec le nom et l'Elo actuel de ses deux joueurs (LEFT JOIN : les
+// joueurs sont absents tant que la partie est en attente).
 const GAME_SELECT = `
   SELECT g.*,
          w.name AS white_name, w.elo AS white_elo,
@@ -43,8 +42,11 @@ export function createGamesRepository(db) {
     `SELECT ply, san, from_square AS "from", to_square AS "to"
      FROM moves WHERE game_code = ? ORDER BY ply`,
   );
+  // ON CONFLICT DO NOTHING : un deuxième coup au même rang (clé game_code + ply)
+  // n'est pas une erreur SQL, il n'est simplement pas écrit (changes === 0).
   const insertMove = db.prepare(
-    'INSERT INTO moves (game_code, ply, san, from_square, to_square) VALUES (?, ?, ?, ?, ?)',
+    `INSERT INTO moves (game_code, ply, san, from_square, to_square) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (game_code, ply) DO NOTHING`,
   );
   const updateFen = db.prepare(`UPDATE games SET fen = ? WHERE code = ? AND status = 'active'`);
 
@@ -63,20 +65,25 @@ export function createGamesRepository(db) {
      ORDER BY g.finished_at DESC, g.rowid DESC
      LIMIT ?`,
   );
+  // ----- Délai de 60 s d'un joueur déconnecté (récit 9) -----
+  // L'heure limite (en millisecondes, comme Date.now()) est gardée en base pour
+  // survivre à un redémarrage du serveur. null = pas de délai en cours.
+  // Une requête par couleur : le nom d'une colonne ne peut pas être un paramètre « ? ».
+  const setDeadlineOf = {
+    white: db.prepare(`UPDATE games SET white_disconnect_deadline = ? WHERE code = ? AND status = 'active'`),
+    black: db.prepare(`UPDATE games SET black_disconnect_deadline = ? WHERE code = ? AND status = 'active'`),
+  };
+  const clearDeadlineOf = {
+    white: db.prepare('UPDATE games SET white_disconnect_deadline = NULL WHERE code = ?'),
+    black: db.prepare('UPDATE games SET black_disconnect_deadline = NULL WHERE code = ?'),
+  };
+  // Au démarrage : les parties actives qui ont encore un délai en cours.
   const selectDeadlines = db.prepare(
     `SELECT code, white_disconnect_deadline, black_disconnect_deadline
      FROM games
      WHERE status = 'active'
        AND (white_disconnect_deadline IS NOT NULL OR black_disconnect_deadline IS NOT NULL)`,
   );
-
-  function deadlineStatement(color, operation) {
-    if (color !== 'white' && color !== 'black') throw new TypeError('Couleur invalide.');
-    const column = `${color}_disconnect_deadline`;
-    return operation === 'set'
-      ? db.prepare(`UPDATE games SET ${column} = ? WHERE code = ? AND status = 'active'`)
-      : db.prepare(`UPDATE games SET ${column} = NULL WHERE code = ?`);
-  }
 
   return {
     /** Crée une partie en attente et renvoie son code (unique). */
@@ -111,7 +118,10 @@ export function createGamesRepository(db) {
      */
     addMove({ code, ply, san, from, to, fen }) {
       // Le SAN sert à rejouer la partie; les cases servent à afficher le dernier coup.
-      insertMove.run(code, ply, san, from, to);
+      // Écriture conditionnelle (« vérifier au moment d'écrire ») : renvoie false si un
+      // coup existe déjà à ce rang, ou si la partie n'est plus active. À appeler dans
+      // une transaction : si false, la route annule tout (le coup inséré compris).
+      if (insertMove.run(code, ply, san, from, to).changes === 0) return false;
       return updateFen.run(fen, code).changes === 1;
     },
 
@@ -128,14 +138,17 @@ export function createGamesRepository(db) {
       return selectHistory.all(playerId, playerId, limit);
     },
 
+    /** Enregistre l'heure limite de retour d'un joueur (color : 'white' ou 'black'). */
     setDeadline(code, color, ms) {
-      return deadlineStatement(color, 'set').run(ms, code).changes === 1;
+      return setDeadlineOf[color].run(ms, code).changes === 1;
     },
 
+    /** Efface le délai d'un joueur : il est revenu, ou la partie est finie. */
     clearDeadline(code, color) {
-      return deadlineStatement(color, 'clear').run(code).changes === 1;
+      return clearDeadlineOf[color].run(code).changes === 1;
     },
 
+    /** Les délais en cours, pour les relancer après un redémarrage. */
     listDeadlines() {
       return selectDeadlines.all();
     },

@@ -23,6 +23,8 @@ export function openDatabase(file = ':memory:') {
   // schema.sql contient CREATE TABLE IF NOT EXISTS : l'appel est idempotent et
   // peut être fait à chaque démarrage sans effacer les données existantes.
   db.exec(fs.readFileSync(path.join(dataFolder, 'schema.sql'), 'utf-8'));
+  // Migration : une base créée au projet 1 n'a pas les colonnes du délai de 60 s.
+  // CREATE TABLE IF NOT EXISTS ne modifie pas une table existante : on les ajoute ici.
   const columns = db.prepare('PRAGMA table_info(games)').all().map((column) => column.name);
   for (const column of ['white_disconnect_deadline', 'black_disconnect_deadline']) {
     if (!columns.includes(column)) {

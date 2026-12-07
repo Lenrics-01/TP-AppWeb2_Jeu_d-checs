@@ -148,7 +148,7 @@ Les routes d'écriture et `/api/me` exigent `Authorization: Bearer <jeton>`.
 | POST | `/api/games` | crée une partie → `{ code }` | 401 |
 | POST | `/api/games/join` | `{ code }` rejoint, couleurs tirées au sort | 404 code inconnu, 409 déjà utilisé, 400 contre soi-même |
 | GET | `/api/games/:code` | état de la partie ; lisible sans compte une fois commencée (`yourColor: null`) | 404 partie en attente pour qui n'est pas le créateur |
-| POST | `/api/games/:code/moves` | `{ from, to, promotion? }` | 401, 403 pas joueur, 400 illégal, 409 hors tour, 409 partie terminée |
+| POST | `/api/games/:code/moves` | `{ from, to, promotion?, ply? }` (`ply` = nombre de coups de la position vue par le joueur) | 401, 403 pas joueur, 400 illégal, 409 hors tour, 409 partie terminée, 409 position périmée (`ply` différent) |
 | POST | `/api/games/:code/resign` | abandon : défaite pour soi | 401, 403 pas joueur, 409 partie terminée |
 
 ## Tests
@@ -162,13 +162,15 @@ Les routes d'écriture et `/api/me` exigent `Authorization: Bearer <jeton>`.
   - un spectateur ne peut pas jouer (401 sans compte, 403 connecté mais pas joueur) ;
   - un joueur qui se déconnecte est annoncé hors ligne à son adversaire ;
   - le délai (raccourci à 200 ms dans les tests) donne la victoire à l'adversaire, et un retour avant la fin annule la défaite ;
-  - un deuxième onglet fermé ne met pas le joueur hors ligne.
+  - un deuxième onglet fermé ne met pas le joueur hors ligne ;
+  - un délai enregistré est repris après un redémarrage du serveur avec une base SQLite réelle.
 
 ### Ce qui n'est pas testé automatiquement
 
 - **Le client React** (hook, pages, compte à rebours) : vérifié à la main dans deux navigateurs et une fenêtre privée, avec le tableau de vérification de la semaine 4. Amélioration possible : des tests de composants (Vitest + Testing Library) ou un test de bout en bout (Playwright).
 - **L'échange réel avec GitHub** : on ne veut pas que les tests dépendent d'un service externe.
 - **Le proxy WebSocket du client** : vérifié à la main avec `npm run dev` et `docker compose up --build` (onglet Réseau, filtre WS).
+- **Le parcours OAuth réel avec GitHub** : il dépend d'un compte et d'identifiants OAuth locaux ; les tests utilisent un faux client GitHub pour rester reproductibles.
 
 ## Intégration continue
 
